@@ -8,6 +8,10 @@
 //! - ` 0` → approximate (within epsilon)
 //! - `-1` → violated (exceeds threshold)
 
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
+
 use std::fmt;
 
 /// Ternary verification result for conservation checks.
@@ -94,7 +98,7 @@ impl VerificationResult {
         let delta = (after - before).abs();
         let verdict = if delta == 0.0 {
             Ternary::Conserved
-        } else if delta <= epsilon {
+        } else if delta.is_finite() && delta <= epsilon {
             Ternary::Approximate
         } else {
             Ternary::Violated
@@ -208,7 +212,7 @@ pub struct ConservationBudget {
     /// Statistics.
     total_verifications: u64,
     total_violations: u64,
-    drift_history: Vec<f64>,
+    drift_sum: f64,
 }
 
 impl ConservationBudget {
@@ -219,7 +223,7 @@ impl ConservationBudget {
             alert_threshold,
             total_verifications: 0,
             total_violations: 0,
-            drift_history: Vec::new(),
+            drift_sum: 0.0,
         }
     }
 
@@ -229,7 +233,7 @@ impl ConservationBudget {
         if result.verdict == Ternary::Violated {
             self.total_violations += 1;
         }
-        self.drift_history.push(result.delta);
+        self.drift_sum += result.delta;
         if let Some(entry) = self.drifts.iter_mut().find(|(l, _)| l == &result.law) {
             entry.1 += result.delta;
         } else {
@@ -258,17 +262,19 @@ impl ConservationBudget {
         self.drifts.iter().map(|(_, d)| d).sum()
     }
 
-    /// Check whether cumulative drift exceeds the alert threshold.
+    /// Alert unless the cumulative drift is known to be within the threshold:
+    /// a drift or threshold that is not a number raises it too.
     pub fn check_alert(&self) -> Option<Alert> {
         let total = self.total_drift();
-        if total > self.alert_threshold {
+        let within = total <= self.alert_threshold;
+        if !within {
             Some(Alert {
                 total_drift: total,
                 threshold: self.alert_threshold,
                 worst_law: self
                     .drifts
                     .iter()
-                    .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap())
+                    .max_by(|a, b| a.1.total_cmp(&b.1))
                     .map(|(l, _)| l.clone()),
             })
         } else {
@@ -288,10 +294,10 @@ impl ConservationBudget {
 
     /// Average drift per verification.
     pub fn average_drift(&self) -> f64 {
-        if self.drift_history.is_empty() {
+        if self.total_verifications == 0 {
             0.0
         } else {
-            self.drift_history.iter().sum::<f64>() / self.drift_history.len() as f64
+            self.drift_sum / self.total_verifications as f64
         }
     }
 
