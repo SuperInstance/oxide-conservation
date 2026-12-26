@@ -149,8 +149,16 @@ impl ConservationMonitor {
     /// Verify a previously-snapshotted quantity *after* kernel execution.
     ///
     /// Returns `None` if no matching snapshot exists.
-    pub fn verify(&mut self, law: &ConservationLaw, label: &str, after_value: f64) -> Option<VerificationResult> {
-        let idx = self.snapshots.iter().position(|(l, lb, _)| l == law && lb == label)?;
+    pub fn verify(
+        &mut self,
+        law: &ConservationLaw,
+        label: &str,
+        after_value: f64,
+    ) -> Option<VerificationResult> {
+        let idx = self
+            .snapshots
+            .iter()
+            .position(|(l, lb, _)| l == law && lb == label)?;
         let (law, _, before) = self.snapshots.remove(idx);
         let result = VerificationResult::check(law, before, after_value, self.epsilon);
         self.results.push(result.clone());
@@ -257,7 +265,11 @@ impl ConservationBudget {
             Some(Alert {
                 total_drift: total,
                 threshold: self.alert_threshold,
-                worst_law: self.drifts.iter().max_by(|a, b| a.1.partial_cmp(&b.1).unwrap()).map(|(l, _)| l.clone()),
+                worst_law: self
+                    .drifts
+                    .iter()
+                    .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap())
+                    .map(|(l, _)| l.clone()),
             })
         } else {
             None
@@ -328,24 +340,14 @@ mod tests {
 
     #[test]
     fn ternary_exact_conservation() {
-        let result = VerificationResult::check(
-            ConservationLaw::Energy,
-            100.0,
-            100.0,
-            1e-9,
-        );
+        let result = VerificationResult::check(ConservationLaw::Energy, 100.0, 100.0, 1e-9);
         assert_eq!(result.verdict, Ternary::Conserved);
         assert_eq!(result.delta, 0.0);
     }
 
     #[test]
     fn ternary_approximate_conservation() {
-        let result = VerificationResult::check(
-            ConservationLaw::Mass,
-            50.0,
-            50.0005,
-            0.001,
-        );
+        let result = VerificationResult::check(ConservationLaw::Mass, 50.0, 50.0005, 0.001);
         assert_eq!(result.verdict, Ternary::Approximate);
         assert!(result.delta > 0.0);
         assert!(result.delta <= 0.001);
@@ -353,12 +355,7 @@ mod tests {
 
     #[test]
     fn ternary_violation() {
-        let result = VerificationResult::check(
-            ConservationLaw::Information,
-            200.0,
-            195.0,
-            1.0,
-        );
+        let result = VerificationResult::check(ConservationLaw::Information, 200.0, 195.0, 1.0);
         assert_eq!(result.verdict, Ternary::Violated);
         assert_eq!(result.delta, 5.0);
     }
@@ -369,7 +366,9 @@ mod tests {
         mon.snapshot(ConservationLaw::Energy, "kernel_a", 42.0);
         assert_eq!(mon.pending(), 1);
 
-        let result = mon.verify(&ConservationLaw::Energy, "kernel_a", 42.005).unwrap();
+        let result = mon
+            .verify(&ConservationLaw::Energy, "kernel_a", 42.005)
+            .unwrap();
         assert_eq!(result.verdict, Ternary::Approximate);
         assert_eq!(mon.pending(), 0);
         assert_eq!(mon.results().len(), 1);
