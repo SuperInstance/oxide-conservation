@@ -9,4 +9,7 @@ repository = "https://github.com/SuperInstance/oxide-conservation"
 keywords = ["gpu", "conservation", "verification", "ternary", "compute"]
 categories = ["science", "mathematics", "algorithms"]
 
+homepage = "https://github.com/SuperInstance/oxide-conservation"
+documentation = "https://docs.rs/oxide-conservation"
+readme = "README.md"
 [dependencies]
