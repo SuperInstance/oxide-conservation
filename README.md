@@ -231,6 +231,15 @@ for r in &results {
 
 The Oxide philosophy: **numerical correctness is not optional.** Every GPU compute pipeline should verify its invariants. This crate makes it easy.
 
+## Limitations
+
+This is a 0.x research-grade crate: the API may change between minor versions, and it has not been independently audited. Where results are numerical, they are computed in floating point with tolerances, so validate against your own references before relying on them in production.
+
+## Links
+
+- API docs: https://docs.rs/oxide-conservation
+- crates.io: https://crates.io/crates/oxide-conservation
+
 ## License
 
 MIT
