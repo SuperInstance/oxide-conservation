@@ -2,7 +2,7 @@
 
 **Conservation law verification for GPU computations.**
 
-A Rust library that checks whether energy, mass, and information quantities are conserved across GPU kernel boundaries — catching numerical drift, rounding errors, and algorithmic bugs before they cascade through your compute pipeline.
+A Rust library that compares a quantity you measured before a computation with the value you measured after it, and keeps a total of the drift. It does not talk to a GPU or compute energy, mass or information itself: you supply the numbers. The differences are absolute, so choose ε for the size of your values.
 
 ## Why Conservation Verification?
 
@@ -23,7 +23,7 @@ In scientific computing, physics simulation, and financial modeling, these bugs 
 
 For any conserved quantity Q measured before and after a kernel execution:
 
-```
+```text
 Δ = |Q_after - Q_before|
 ```
 
@@ -41,11 +41,11 @@ Where ε (epsilon) is a configurable tolerance that reflects the expected numeri
 
 Across N kernel executions, cumulative drift is:
 
-```
+```text
 D_total = Σᵢ |Δᵢ|
 ```
 
-When `D_total > threshold`, an alert is raised. This catches slow leaks that would pass any single-kernel check but accumulate over a full simulation run.
+When `D_total > threshold`, or `D_total` is not a number, an alert is raised. A NaN or infinite difference is always graded violated. This catches slow leaks that would pass any single-kernel check but accumulate over a full simulation run.
 
 ### Conservation Laws
 
@@ -61,7 +61,7 @@ Custom laws can be defined for domain-specific invariants (angular momentum, cha
 
 ### `ConservationLaw`
 
-```rust
+```rust,ignore
 pub enum ConservationLaw {
     Energy,
     Mass,
@@ -74,7 +74,7 @@ The law being verified. `Custom` variants let you define domain-specific invaria
 
 ### `Ternary`
 
-```rust
+```rust,ignore
 pub enum Ternary {
     Conserved = 1,   // exact match
     Approximate = 0,  // within epsilon
@@ -89,6 +89,8 @@ Three-valued logic that distinguishes "perfectly conserved" from "close enough" 
 Takes snapshots of quantities before kernel execution and verifies them after:
 
 ```rust
+# use oxide_conservation::*;
+# let (total_energy, new_total_energy) = (1.0, 1.0);
 let mut monitor = ConservationMonitor::new(1e-6); // epsilon
 monitor.snapshot(ConservationLaw::Energy, "nbody_step", total_energy);
 // ... launch GPU kernel ...
@@ -105,9 +107,13 @@ Holds the full picture: law, before/after values, delta, epsilon, and the ternar
 Tracks cumulative drift across an entire compute pipeline:
 
 ```rust
+# use oxide_conservation::*;
+# let mut monitor = ConservationMonitor::new(1e-6);
+# let energy_after = 1.0;
 let mut budget = ConservationBudget::new(0.1); // alert threshold
 
 for step in 0..10000 {
+    monitor.snapshot(ConservationLaw::Energy, "sim", 1.0);
     let result = monitor.verify(&ConservationLaw::Energy, "sim", energy_after);
     budget.record(&result.unwrap());
     
@@ -131,7 +137,7 @@ Add to `Cargo.toml`:
 
 ```toml
 [dependencies]
-oxide-conservation = "0.1"
+oxide-conservation = "0.2"
 ```
 
 ### Basic Verification
@@ -155,6 +161,7 @@ println!("{}", result); // [ 0 (approximate)] 1000 → 999.9998 (Δ=0.0002, ε=0
 ```rust
 use oxide_conservation::{ConservationMonitor, ConservationLaw, ConservationBudget};
 
+# let (energy_in, entropy_in, energy_out, entropy_out) = (1.0, 2.0, 1.0, 2.0);
 let mut monitor = ConservationMonitor::new(1e-9);
 let mut budget = ConservationBudget::new(1e-3);
 
@@ -172,13 +179,15 @@ budget.record(&energy_result.unwrap());
 budget.record(&info_result.unwrap());
 
 if let Some(alert) = budget.check_alert() {
-    log::error!("Conservation drift alert: {}", alert);
+    eprintln!("Conservation drift alert: {}", alert);
 }
 ```
 
 ### Batch Verification
 
 ```rust
+# use oxide_conservation::*;
+# let mut monitor = ConservationMonitor::new(1e-9);
 monitor.snapshot(ConservationLaw::Energy, "kernel_a", 42.0);
 monitor.snapshot(ConservationLaw::Mass, "kernel_b", 100.0);
 monitor.snapshot(ConservationLaw::Custom("charge".into()), "kernel_c", 0.0);
